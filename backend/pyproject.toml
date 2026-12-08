@@ -7,3 +7,17 @@ dependencies = [
     "django-cors-headers>=4.3",
     "djangorestframework>=3.15",
 ]
+
+[dependency-groups]
+dev = [
+    "coverage>=7.6,<8",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["manage", "config", "matching"]
+omit = ["matching/tests/*", "matching/migrations/*"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true

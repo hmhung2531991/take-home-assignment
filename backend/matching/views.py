@@ -3,7 +3,11 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.response import Response
 
 from matching.models import OutboxMessage, StudentProposal
-from matching.services.student_proposal import ProposalResponseError, StudentProposalService
+from matching.services.student_proposal import (
+    ProposalResponseConflict,
+    ProposalResponseError,
+    StudentProposalService,
+)
 
 
 @api_view(["POST", "PATCH"])
@@ -15,32 +19,27 @@ def review_student(request, current):
     if not student_proposal:
         return Response({"error": "Student proposal not found"}, 400)
 
-    if request.method == "POST":
-        response = request.data.get("response")
+    try:
+        if request.method == "POST":
+            response = request.data.get("response")
 
-        if not response:
-            return Response({"error": "Missing response"}, 400)
+            if not response:
+                return Response({"error": "Missing response"}, 400)
 
-        if response not in {StudentProposal.ACCEPT, StudentProposal.REJECT}:
-            return Response({"error": "Unsupported response"}, 400)
+            if response not in {StudentProposal.ACCEPT, StudentProposal.REJECT}:
+                return Response({"error": "Unsupported response"}, 400)
 
-        try:
             StudentProposalService.update_response(student_proposal, response)
-        except ProposalResponseError as error:
-            return Response({"error": str(error)}, 400)
-        return Response({"message": "Response recorded", "success": True})
+            return Response({"message": "Response recorded", "success": True})
 
-    if request.method == "PATCH":
         reason = request.data.get("reason")
         match_rating = request.data.get("match_rating")
-
-        try:
-            StudentProposalService.update_reason_and_rating(student_proposal, reason, match_rating)
-        except ProposalResponseError as error:
-            return Response({"error": str(error)}, 400)
+        StudentProposalService.update_reason_and_rating(student_proposal, reason, match_rating)
         return Response({"message": "Reason recorded", "success": True})
-
-    return Response(data={"message": "Method Not Allowed"}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
+    except ProposalResponseConflict as error:
+        return Response({"error": str(error)}, status=status.HTTP_409_CONFLICT)
+    except ProposalResponseError as error:
+        return Response({"error": str(error)}, status=status.HTTP_400_BAD_REQUEST)
 
 
 @api_view(["GET"])

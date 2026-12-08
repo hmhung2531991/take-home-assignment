@@ -69,6 +69,28 @@ cd backend
 uv run python manage.py test matching
 ```
 
+```bash
+cd frontend
+npm test
+```
+
+### Coverage
+
+Run the backend coverage commands from `backend`.
+
+```bash
+uv run --locked coverage run manage.py test matching
+uv run --locked coverage report
+```
+
+Run the frontend coverage command from `frontend`.
+
+```bash
+npm run test:coverage
+```
+
+Both reports require 100% coverage. The backend checks statements and branches in `manage.py`, `config`, and `matching`, excluding tests and migrations. The frontend checks lines, statements, functions, and branches in `frontend/src` JavaScript and JSX.
+
 ## Domain sketch
 
 ```
@@ -89,6 +111,8 @@ API:
 - `GET /api/proposal-active/<uuid>/` — whether the student is still open, the current response value, whether feedback has been recorded, and the earliest availability date in the app's configured time zone
 - `GET /api/outbox/` — fake emails with links
 - `GET /api/proposals/` — list proposals for debugging
+
+Writes return `409 Conflict` if the decision or feedback was already recorded or changed before the write could complete. The proposal status endpoint returns the current saved state.
 
 ## What we look for
 

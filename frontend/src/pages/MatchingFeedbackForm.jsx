@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 const ACCEPT = "accept";
 const REJECT = "reject";
 
-export function FeedbackForm({ uuid, response, updateResponse, minimumAvailabilityDate }) {
+export function FeedbackForm({ response, onSubmit, minimumAvailabilityDate }) {
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState(false);
   const [responseRecorded, setResponseRecorded] = useState(false);
   const [reason, setReason] = useState({});
@@ -31,17 +32,22 @@ export function FeedbackForm({ uuid, response, updateResponse, minimumAvailabili
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit || submitting.current) return;
+    submitting.current = true;
     setLoading(true);
+    setError(false);
 
     // Only send the follow-up that belongs to the recorded decision.
     const payload =
       response === ACCEPT ? { matchRating } : { reason };
 
-    updateResponse(uuid, undefined, payload)
+    onSubmit(payload)
       .then(() => setResponseRecorded(true))
       .catch(() => setError(true))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        submitting.current = false;
+        setLoading(false);
+      });
   };
 
   return (
@@ -53,7 +59,7 @@ export function FeedbackForm({ uuid, response, updateResponse, minimumAvailabili
         </div>
       )}
       {responseRecorded && <p>Thank you!</p>}
-      {!loading && !responseRecorded && !error && (
+      {!loading && !responseRecorded && (
         <form onSubmit={handleSubmit} className="feedback-form">
           {response === ACCEPT && (
             <MatchRatingField matchRating={matchRating} setMatchRating={setMatchRating} />

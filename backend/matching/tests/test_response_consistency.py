@@ -22,7 +22,7 @@ class ResponseConsistencyTestCase(TestCase):
         """Reproduces the ops report: mentor accepts, later opens the decline link and submits reasons."""
         self.client.post(self.url, {"response": StudentProposal.ACCEPT}, format="json")
         second = self.client.post(self.url, {"response": StudentProposal.REJECT}, format="json")
-        self.assertEqual(second.status_code, 400)
+        self.assertEqual(second.status_code, 409)
 
         response = self.client.patch(self.url, {"reason": {"no_good_fit": True}}, format="json")
 
@@ -57,6 +57,23 @@ class ResponseConsistencyTestCase(TestCase):
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.response, {})
 
+    def test_feedback_rejects_an_unknown_stored_decision(self):
+        self.proposal.response = {"value": "unknown"}
+        self.proposal.save(update_fields=["response"])
+
+        response = self.client.patch(self.url, {"match_rating": 8}, format="json")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["error"], "Unsupported stored response")
+
+    def test_decline_feedback_reason_must_be_an_object(self):
+        StudentProposalService.update_response(self.proposal, StudentProposal.REJECT)
+
+        response = self.client.patch(self.url, {"reason": "No time"}, format="json")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["error"], "Reason must be an object")
+
     def test_accept_records_match_rating(self):
         StudentProposalService.update_response(self.proposal, StudentProposal.ACCEPT)
 
@@ -84,7 +101,7 @@ class ResponseConsistencyTestCase(TestCase):
 
         response = self.client.patch(self.url, {"match_rating": 1}, format="json")
 
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 409)
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.response["match_rating"], 9)
 

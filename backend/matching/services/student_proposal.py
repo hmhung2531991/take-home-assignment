@@ -1,7 +1,6 @@
 from datetime import date, timedelta
 from typing import Literal
 
-from django.db import transaction
 from django.utils import timezone
 
 from matching.models import Mentor, MentorRequest, StudentProposal
@@ -9,6 +8,10 @@ from matching.models import Mentor, MentorRequest, StudentProposal
 
 class ProposalResponseError(Exception):
     """Raised when a write would leave the proposal response in an inconsistent state."""
+
+
+class ProposalResponseConflict(ProposalResponseError):
+    """Raised when the decision or feedback has changed since it was read."""
 
 
 class StudentProposalService:
@@ -25,62 +28,67 @@ class StudentProposalService:
         return StudentProposal.objects.filter(uuid=proposal_uuid).first()
 
     @staticmethod
-    def _lock(student_proposal: StudentProposal) -> StudentProposal:
-        return StudentProposal.objects.select_for_update().get(pk=student_proposal.pk)
-
-    @staticmethod
     def update_response(
         student_proposal: StudentProposal,
         response: Literal[StudentProposal.ACCEPT] | Literal[StudentProposal.REJECT],
     ) -> None:
-        with transaction.atomic():
-            locked = StudentProposalService._lock(student_proposal)
-            if locked.answered():
-                raise ProposalResponseError("Response already recorded")
+        if student_proposal.answered():
+            raise ProposalResponseConflict("Response already recorded")
 
-            locked.response = {
-                "recorded_at": timezone.now().isoformat(),
-                "value": response,
-            }
-            locked.save(update_fields=["response", "updated_at"])
-
-        student_proposal.response = locked.response
+        StudentProposalService._save_if_unchanged(
+            student_proposal,
+            {"recorded_at": timezone.now().isoformat(), "value": response},
+            "Response already recorded",
+        )
 
     @staticmethod
     def update_reason_and_rating(student_proposal: StudentProposal, reason, rating) -> None:
         """Record the follow-up for the decision that is actually stored.
 
         Decline reasons belong only to rejected proposals and the match rating only to
-        accepted ones. The decision is read from the locked row, never from the client.
+        accepted ones. The conditional write verifies that the response used for
+        validation is still current.
         """
-        with transaction.atomic():
-            locked = StudentProposalService._lock(student_proposal)
+        if not student_proposal.answered():
+            raise ProposalResponseError("No response recorded yet")
 
-            if not locked.answered():
-                raise ProposalResponseError("No response recorded yet")
+        response = student_proposal.response.copy()
+        if student_proposal.accepted:
+            if reason:
+                raise ProposalResponseError("Decline reason not allowed for an accepted proposal")
+            if "match_rating" in response:
+                raise ProposalResponseConflict("Match rating already recorded")
+            if rating is None:
+                raise ProposalResponseError("Match rating is required")
+            if type(rating) is not int or not 0 <= rating <= 10:
+                raise ProposalResponseError("Match rating must be an integer between 0 and 10")
+            response["match_rating"] = rating
+        elif student_proposal.rejected:
+            if rating is not None:
+                raise ProposalResponseError("Match rating not allowed for a rejected proposal")
+            if "reason" in response:
+                raise ProposalResponseConflict("Reason already recorded")
+            StudentProposalService._validate_decline_reason(reason)
+            response["reason"] = reason
+        else:
+            raise ProposalResponseError("Unsupported stored response")
 
-            if locked.accepted:
-                if reason:
-                    raise ProposalResponseError("Decline reason not allowed for an accepted proposal")
-                if "match_rating" in locked.response:
-                    raise ProposalResponseError("Match rating already recorded")
-                if rating is None:
-                    raise ProposalResponseError("Match rating is required")
-                if type(rating) is not int or not 0 <= rating <= 10:
-                    raise ProposalResponseError("Match rating must be an integer between 0 and 10")
-                locked.response["match_rating"] = rating
+        StudentProposalService._save_if_unchanged(
+            student_proposal, response, "Proposal response changed while saving feedback"
+        )
 
-            elif locked.rejected:
-                if rating is not None:
-                    raise ProposalResponseError("Match rating not allowed for a rejected proposal")
-                if "reason" in locked.response:
-                    raise ProposalResponseError("Reason already recorded")
-                StudentProposalService._validate_decline_reason(reason)
-                locked.response["reason"] = reason
+    @staticmethod
+    def _save_if_unchanged(student_proposal: StudentProposal, response: dict, conflict_message: str) -> None:
+        # Compare and write in one SQL statement, including on SQLite.
+        updated_at = timezone.now()
+        updated = StudentProposal.objects.filter(
+            pk=student_proposal.pk, response=student_proposal.response
+        ).update(response=response, updated_at=updated_at)
+        if not updated:
+            raise ProposalResponseConflict(conflict_message)
 
-            locked.save(update_fields=["response", "updated_at"])
-
-        student_proposal.response = locked.response
+        student_proposal.response = response
+        student_proposal.updated_at = updated_at
 
     @staticmethod
     def _validate_decline_reason(reason) -> None:

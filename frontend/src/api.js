@@ -2,10 +2,7 @@ const API_BASE = "/api";
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+    headers: { "Content-Type": "application/json" },
     ...options,
   });
 
@@ -25,22 +22,36 @@ async function request(path, options = {}) {
   return { data };
 }
 
-export const getProposalActive = (uuid) => request(`/proposal-active/${uuid}/`);
+const getProposalActive = (uuid) => request(`/proposal-active/${uuid}/`);
 
-export const updateReviewStudent = (uuid, payload) =>
-  request(`/review-student/${uuid}/`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+export async function openProposalReview(uuid, decision) {
+  try {
+    await request(`/review-student/${uuid}/`, {
+      method: "POST",
+      body: JSON.stringify({ response: decision }),
+    });
+  } catch (error) {
+    if (error.response?.status !== 409) throw error;
+  }
 
-export const partialUpdateReviewStudent = (uuid, _response, payload) =>
-  request(`/review-student/${uuid}/`, {
-    method: "PATCH",
-    body: JSON.stringify({
-      reason: payload?.reason,
-      match_rating: payload?.matchRating,
-    }),
-  });
+  const { data } = await getProposalActive(uuid);
+  return data;
+}
+
+export async function saveProposalFeedback(uuid, { reason, matchRating }) {
+  try {
+    await request(`/review-student/${uuid}/`, {
+      method: "PATCH",
+      body: JSON.stringify({ reason, match_rating: matchRating }),
+    });
+    return null;
+  } catch (error) {
+    if (error.response?.status !== 409) throw error;
+
+    const { data } = await getProposalActive(uuid);
+    return data;
+  }
+}
 
 export const listOutbox = () => request("/outbox/");
 

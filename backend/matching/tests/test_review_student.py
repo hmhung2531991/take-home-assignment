@@ -1,4 +1,5 @@
 from datetime import timedelta
+from uuid import uuid4
 
 from django.test import TestCase
 from django.utils import timezone
@@ -37,6 +38,26 @@ class ReviewStudentPostTestCase(TestCase):
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.response["value"], StudentProposal.REJECT)
 
+    def test_rejects_missing_and_unsupported_decisions(self):
+        url = f"/api/review-student/{self.proposal.uuid}/"
+        for payload, error in (({}, "Missing response"), ({"response": "maybe"}, "Unsupported response")):
+            with self.subTest(payload=payload):
+                response = self.client.post(url, payload, format="json")
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.data["error"], error)
+
+        self.proposal.refresh_from_db()
+        self.assertEqual(self.proposal.response, {})
+
+    def test_unknown_proposal_cannot_be_reviewed(self):
+        response = self.client.post(f"/api/review-student/{uuid4()}/", {"response": "accept"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["error"], "Student proposal not found")
+
+    def test_review_rejects_get_requests(self):
+        response = self.client.get(f"/api/review-student/{self.proposal.uuid}/")
+        self.assertEqual(response.status_code, 405)
+
     def test_rejects_second_response(self):
         StudentProposalService.update_response(self.proposal, StudentProposal.ACCEPT)
 
@@ -46,7 +67,7 @@ class ReviewStudentPostTestCase(TestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 409)
         self.assertEqual(response.data["error"], "Response already recorded")
 
 
@@ -84,7 +105,7 @@ class ReviewStudentPatchTestCase(TestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 409)
         self.assertEqual(response.data["error"], "Reason already recorded")
 
 
@@ -102,3 +123,15 @@ class ProposalActiveTestCase(TestCase):
         self.assertEqual(response.data["student_name"], "Jamie")
         self.assertFalse(response.data["is_matched"])
         self.assertIsNone(response.data["response_value"])
+
+    def test_unknown_proposal_is_not_found(self):
+        response = self.client.get(f"/api/proposal-active/{uuid4()}/")
+        self.assertEqual(response.status_code, 404)
+
+    def test_matched_student_is_closed_for_proposals(self):
+        self.mentor_request.status = MentorRequest.MATCHED
+        self.mentor_request.save(update_fields=["status"])
+
+        response = self.client.get(f"/api/proposal-active/{self.proposal.uuid}/")
+
+        self.assertTrue(response.data["is_matched"])
