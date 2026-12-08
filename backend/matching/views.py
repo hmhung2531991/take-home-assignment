@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
@@ -19,21 +21,25 @@ def review_student(request, current):
     if not student_proposal:
         return Response({"error": "Student proposal not found"}, 400)
 
+    payload = request.data
+    if not isinstance(payload, Mapping):
+        return Response({"error": "Request body must be an object"}, status=status.HTTP_400_BAD_REQUEST)
+
     try:
         if request.method == "POST":
-            response = request.data.get("response")
+            response = payload.get("response")
 
-            if not response:
+            if response is None or response == "":
                 return Response({"error": "Missing response"}, 400)
 
-            if response not in {StudentProposal.ACCEPT, StudentProposal.REJECT}:
+            if response not in (StudentProposal.ACCEPT, StudentProposal.REJECT):
                 return Response({"error": "Unsupported response"}, 400)
 
             StudentProposalService.update_response(student_proposal, response)
             return Response({"message": "Response recorded", "success": True})
 
-        reason = request.data.get("reason")
-        match_rating = request.data.get("match_rating")
+        reason = payload.get("reason")
+        match_rating = payload.get("match_rating")
         StudentProposalService.update_reason_and_rating(student_proposal, reason, match_rating)
         return Response({"message": "Reason recorded", "success": True})
     except ProposalResponseConflict as error:

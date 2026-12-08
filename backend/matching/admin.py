@@ -17,6 +17,7 @@ class MentorRequestAdmin(admin.ModelAdmin):
 @admin.register(StudentProposal)
 class StudentProposalAdmin(admin.ModelAdmin):
     list_display = ("uuid", "mentor", "student_name", "response_value", "created_at")
+    readonly_fields = ("response",)
 
     @admin.display(description="Student")
     def student_name(self, obj):

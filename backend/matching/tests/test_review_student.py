@@ -40,11 +40,28 @@ class ReviewStudentPostTestCase(TestCase):
 
     def test_rejects_missing_and_unsupported_decisions(self):
         url = f"/api/review-student/{self.proposal.uuid}/"
-        for payload, error in (({}, "Missing response"), ({"response": "maybe"}, "Unsupported response")):
+        cases = (
+            ({}, "Missing response"),
+            ({"response": ""}, "Missing response"),
+            ({"response": "maybe"}, "Unsupported response"),
+            ({"response": ["accept"]}, "Unsupported response"),
+        )
+        for payload, error in cases:
             with self.subTest(payload=payload):
                 response = self.client.post(url, payload, format="json")
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(response.data["error"], error)
+
+        self.proposal.refresh_from_db()
+        self.assertEqual(self.proposal.response, {})
+
+    def test_review_requires_a_json_object_body(self):
+        url = f"/api/review-student/{self.proposal.uuid}/"
+        for send in (self.client.post, self.client.patch):
+            with self.subTest(method=send.__name__):
+                response = send(url, ["accept"], format="json")
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.data["error"], "Request body must be an object")
 
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.response, {})

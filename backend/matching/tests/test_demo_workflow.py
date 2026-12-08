@@ -1,5 +1,6 @@
 from importlib import import_module
 from io import StringIO
+from json import dumps
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -7,6 +8,7 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from matching.models import Mentor, MentorRequest, OutboxMessage, StudentProposal
+from matching.services.student_proposal import StudentProposalService
 
 
 class EntrypointTestCase(SimpleTestCase):
@@ -56,6 +58,29 @@ class DemoWorkflowTestCase(TestCase):
         proposal.response = {"value": StudentProposal.ACCEPT}
         proposal.save(update_fields=["response"])
         self.assertContains(self.client.get(url), ">accept</td>")
+
+    def test_admin_cannot_edit_stored_proposal_feedback(self):
+        proposal, _ = self.seed_demo()
+        StudentProposalService.update_response(proposal, StudentProposal.ACCEPT)
+        recorded_response = proposal.response.copy()
+        user = get_user_model().objects.create_superuser("admin", "admin@example.com", "test-password")
+        self.client.force_login(user)
+        url = reverse("admin:matching_studentproposal_change", args=[proposal.pk])
+
+        self.assertNotContains(self.client.get(url), 'name="response"')
+        result = self.client.post(
+            url,
+            {
+                "mentor": proposal.mentor_id,
+                "mentor_request": proposal.mentor_request_id,
+                "response": dumps({**recorded_response, "reason": {"no_good_fit": True}}),
+                "_save": "Save",
+            },
+        )
+
+        self.assertEqual(result.status_code, 302)
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.response, recorded_response)
 
     def test_display_labels_identify_demo_records(self):
         proposal, _ = self.seed_demo()

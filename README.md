@@ -114,6 +114,10 @@ API:
 
 Writes return `409 Conflict` if the decision or feedback was already recorded or changed before the write could complete. The proposal status endpoint returns the current saved state.
 
+## Rollout and existing data
+
+Proposal responses are read-only in Django Admin. Before deployment, run a read-only inventory of accepted proposals that already contain a decline reason. Review the affected records with Ops before making corrections. Keep a backup and verify the count after any agreed cleanup. The fix leaves existing records as they are.
+
 ## What we look for
 
 - Correctness of the state transition
