@@ -19,7 +19,7 @@ def review_student(request, current):
     student_proposal: StudentProposal | None = StudentProposalService.get_by_uuid(current)
 
     if not student_proposal:
-        return Response({"error": "Student proposal not found"}, 400)
+        return Response({"error": "Student proposal not found"}, status=status.HTTP_400_BAD_REQUEST)
 
     payload = request.data
     if not isinstance(payload, Mapping):
@@ -30,10 +30,10 @@ def review_student(request, current):
             response = payload.get("response")
 
             if response is None or response == "":
-                return Response({"error": "Missing response"}, 400)
+                return Response({"error": "Missing response"}, status=status.HTTP_400_BAD_REQUEST)
 
             if response not in (StudentProposal.ACCEPT, StudentProposal.REJECT):
-                return Response({"error": "Unsupported response"}, 400)
+                return Response({"error": "Unsupported response"}, status=status.HTTP_400_BAD_REQUEST)
 
             StudentProposalService.update_response(student_proposal, response)
             return Response({"message": "Response recorded", "success": True})
