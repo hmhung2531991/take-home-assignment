@@ -62,12 +62,13 @@ class StudentProposalService:
             if locked.accepted:
                 if reason:
                     raise ProposalResponseError("Decline reason not allowed for an accepted proposal")
-                if rating is not None:
-                    if "match_rating" in locked.response:
-                        raise ProposalResponseError("Match rating already recorded")
-                    if type(rating) is not int or not 0 <= rating <= 10:
-                        raise ProposalResponseError("Match rating must be an integer between 0 and 10")
-                    locked.response["match_rating"] = rating
+                if "match_rating" in locked.response:
+                    raise ProposalResponseError("Match rating already recorded")
+                if rating is None:
+                    raise ProposalResponseError("Match rating is required")
+                if type(rating) is not int or not 0 <= rating <= 10:
+                    raise ProposalResponseError("Match rating must be an integer between 0 and 10")
+                locked.response["match_rating"] = rating
 
             elif locked.rejected:
                 if rating is not None:

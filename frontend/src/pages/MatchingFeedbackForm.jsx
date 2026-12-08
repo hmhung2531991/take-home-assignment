@@ -15,7 +15,8 @@ export function FeedbackForm({ uuid, response, updateResponse, minimumAvailabili
   const invalidAvailabilityDate = reason.no_bandwidth && (
     !reason.unavailable_until || reason.unavailable_until < minimumAvailabilityDate
   );
-  const canSubmit = response === ACCEPT || (hasDeclineReason && !invalidAvailabilityDate);
+  const canSubmit =
+    response === ACCEPT ? matchRating !== undefined : hasDeclineReason && !invalidAvailabilityDate;
 
   const handleReasonChange = (event) => {
     const { name, value, checked, type } = event.target;
@@ -131,6 +132,7 @@ function MatchRatingField({ matchRating, setMatchRating }) {
       We are constantly improving how we match students to mentors. On a scale of 0–10, how would you
       rate this match?
       <select
+        required
         value={matchRating ?? ""}
         onChange={(event) => {
           const value = event.target.value;

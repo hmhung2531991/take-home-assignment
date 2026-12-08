@@ -67,6 +67,17 @@ class ResponseConsistencyTestCase(TestCase):
         self.assertEqual(self.proposal.response["match_rating"], 9)
         self.assertNotIn("reason", self.proposal.response)
 
+    def test_accept_feedback_requires_a_match_rating(self):
+        StudentProposalService.update_response(self.proposal, StudentProposal.ACCEPT)
+
+        response = self.client.patch(self.url, {}, format="json")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["error"], "Match rating is required")
+        self.proposal.refresh_from_db()
+        self.assertEqual(self.proposal.response["value"], StudentProposal.ACCEPT)
+        self.assertNotIn("match_rating", self.proposal.response)
+
     def test_match_rating_cannot_be_overwritten(self):
         StudentProposalService.update_response(self.proposal, StudentProposal.ACCEPT)
         self.client.patch(self.url, {"match_rating": 9}, format="json")
