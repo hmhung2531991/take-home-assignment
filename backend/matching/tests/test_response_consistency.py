@@ -87,3 +87,22 @@ class ResponseConsistencyTestCase(TestCase):
         response = self.client.get(f"/api/proposal-active/{self.proposal.uuid}/")
 
         self.assertEqual(response.data["response_value"], StudentProposal.ACCEPT)
+        self.assertFalse(response.data["feedback_recorded"])
+
+    def test_proposal_active_reports_zero_rating_as_recorded(self):
+        StudentProposalService.update_response(self.proposal, StudentProposal.ACCEPT)
+        feedback = self.client.patch(self.url, {"match_rating": 0}, format="json")
+        self.assertEqual(feedback.status_code, 200)
+
+        response = self.client.get(f"/api/proposal-active/{self.proposal.uuid}/")
+
+        self.assertTrue(response.data["feedback_recorded"])
+
+    def test_proposal_active_reports_saved_decline_feedback(self):
+        StudentProposalService.update_response(self.proposal, StudentProposal.REJECT)
+        feedback = self.client.patch(self.url, {"reason": {"no_good_fit": True}}, format="json")
+        self.assertEqual(feedback.status_code, 200)
+
+        response = self.client.get(f"/api/proposal-active/{self.proposal.uuid}/")
+
+        self.assertTrue(response.data["feedback_recorded"])

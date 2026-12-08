@@ -86,7 +86,7 @@ API:
 
 - `POST /api/review-student/<uuid>/` — record accept/reject
 - `PATCH /api/review-student/<uuid>/` — record reason / match rating
-- `GET /api/proposal-active/<uuid>/` — whether the student is still open + current response value
+- `GET /api/proposal-active/<uuid>/` — whether the student is still open, the current response value, and whether feedback has been recorded
 - `GET /api/outbox/` — fake emails with links
 - `GET /api/proposals/` — list proposals for debugging
 

@@ -59,6 +59,10 @@ def get_proposal_active(request, student_proposal_uuid):
             "is_matched": mentor_request.is_closed_for_proposals,
             "student_name": mentor_request.student_name,
             "response_value": student_proposal.response.get("value"),
+            "feedback_recorded": (
+                (student_proposal.accepted and "match_rating" in student_proposal.response)
+                or (student_proposal.rejected and "reason" in student_proposal.response)
+            ),
         }
     )
 

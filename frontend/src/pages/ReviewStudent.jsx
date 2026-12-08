@@ -10,6 +10,7 @@ export function ReviewStudent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [responseRecorded, setResponseRecorded] = useState(false);
+  const [feedbackRecorded, setFeedbackRecorded] = useState(false);
   const [isMatched, setIsMatched] = useState(false);
   const [studentName, setStudentName] = useState("The student");
 
@@ -20,7 +21,10 @@ export function ReviewStudent() {
   const [storedResponse, setStoredResponse] = useState(null);
 
   useEffect(() => {
+    let ignore = false;
     setLoading(true);
+    setError(false);
+    setResponseRecorded(false);
     api
       .updateReviewStudent(uuid, { response: decision })
       .catch((err) => {
@@ -31,17 +35,28 @@ export function ReviewStudent() {
       // Read status only after the write settled, so response_value is authoritative.
       .then(() => api.getProposalActive(uuid))
       .then(({ data }) => {
+        if (ignore) return;
         setIsMatched(data.is_matched);
         setStudentName(data.student_name);
         setStoredResponse(data.response_value);
+        setFeedbackRecorded(data.feedback_recorded);
         setResponseRecorded(true);
       })
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (!ignore) setError(true);
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+
+    return () => {
+      ignore = true;
+    };
   }, [uuid, decision]);
 
   const response = storedResponse;
   const changedMind = responseRecorded && storedResponse && storedResponse !== decision;
+  const showFollowUp = responseRecorded && !loading && !error && response === decision;
 
   return (
     <div className="panel">
@@ -66,7 +81,14 @@ export function ReviewStudent() {
           be on the lookout for another stellar student for you!
         </div>
       )}
-      {responseRecorded && !changedMind && (
+      {showFollowUp && feedbackRecorded && (
+        <p role="status">
+          {response === "accept"
+            ? "Your match rating has already been recorded."
+            : "Your decline feedback has already been recorded."}
+        </p>
+      )}
+      {showFollowUp && !feedbackRecorded && (
         <FeedbackForm uuid={uuid} response={response} updateResponse={api.partialUpdateReviewStudent} />
       )}
     </div>
