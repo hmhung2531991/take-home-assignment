@@ -19,10 +19,9 @@ export function FeedbackForm({ uuid, response, updateResponse }) {
     event.preventDefault();
     setLoading(true);
 
-    const payload = {
-      matchRating,
-      reason: response === REJECT ? reason : {},
-    };
+    // Only send the follow-up that belongs to the recorded decision.
+    const payload =
+      response === ACCEPT ? { matchRating } : { reason };
 
     updateResponse(uuid, undefined, payload)
       .then(() => setResponseRecorded(true))
