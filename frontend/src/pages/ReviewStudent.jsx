@@ -11,6 +11,7 @@ export function ReviewStudent() {
   const [error, setError] = useState(false);
   const [responseRecorded, setResponseRecorded] = useState(false);
   const [feedbackRecorded, setFeedbackRecorded] = useState(false);
+  const [minimumAvailabilityDate, setMinimumAvailabilityDate] = useState("");
   const [isMatched, setIsMatched] = useState(false);
   const [studentName, setStudentName] = useState("The student");
 
@@ -40,6 +41,7 @@ export function ReviewStudent() {
         setStudentName(data.student_name);
         setStoredResponse(data.response_value);
         setFeedbackRecorded(data.feedback_recorded);
+        setMinimumAvailabilityDate(data.minimum_availability_date);
         setResponseRecorded(true);
       })
       .catch(() => {
@@ -89,7 +91,12 @@ export function ReviewStudent() {
         </p>
       )}
       {showFollowUp && !feedbackRecorded && (
-        <FeedbackForm uuid={uuid} response={response} updateResponse={api.partialUpdateReviewStudent} />
+        <FeedbackForm
+          uuid={uuid}
+          response={response}
+          updateResponse={api.partialUpdateReviewStudent}
+          minimumAvailabilityDate={minimumAvailabilityDate}
+        />
       )}
     </div>
   );

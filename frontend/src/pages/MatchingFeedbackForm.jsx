@@ -3,20 +3,34 @@ import { useState } from "react";
 const ACCEPT = "accept";
 const REJECT = "reject";
 
-export function FeedbackForm({ uuid, response, updateResponse }) {
+export function FeedbackForm({ uuid, response, updateResponse, minimumAvailabilityDate }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [responseRecorded, setResponseRecorded] = useState(false);
   const [reason, setReason] = useState({});
   const [matchRating, setMatchRating] = useState(undefined);
+  const hasDeclineReason = Boolean(
+    reason.no_good_fit || reason.no_bandwidth || reason.timezone_issue || reason.other?.trim()
+  );
+  const invalidAvailabilityDate = reason.no_bandwidth && (
+    !reason.unavailable_until || reason.unavailable_until < minimumAvailabilityDate
+  );
+  const canSubmit = response === ACCEPT || (hasDeclineReason && !invalidAvailabilityDate);
 
   const handleReasonChange = (event) => {
     const { name, value, checked, type } = event.target;
-    setReason({ ...reason, [name]: type === "checkbox" ? checked : value });
+    setReason((currentReason) => {
+      const nextReason = { ...currentReason, [name]: type === "checkbox" ? checked : value };
+      if (name === "no_bandwidth" && !checked) {
+        delete nextReason.unavailable_until;
+      }
+      return nextReason;
+    });
   };
 
   const handleSubmit = (event) => {
     event.preventDefault();
+    if (!canSubmit) return;
     setLoading(true);
 
     // Only send the follow-up that belongs to the recorded decision.
@@ -44,9 +58,13 @@ export function FeedbackForm({ uuid, response, updateResponse }) {
             <MatchRatingField matchRating={matchRating} setMatchRating={setMatchRating} />
           )}
           {response === REJECT && (
-            <RejectFormFields reason={reason} handleReasonChange={handleReasonChange} />
+            <RejectFormFields
+              reason={reason}
+              handleReasonChange={handleReasonChange}
+              minimumAvailabilityDate={minimumAvailabilityDate}
+            />
           )}
-          <button type="submit" className="button">
+          <button type="submit" className="button" disabled={!canSubmit}>
             Submit
           </button>
         </form>
@@ -55,13 +73,10 @@ export function FeedbackForm({ uuid, response, updateResponse }) {
   );
 }
 
-function RejectFormFields({ reason, handleReasonChange }) {
+function RejectFormFields({ reason, handleReasonChange, minimumAvailabilityDate }) {
   return (
     <>
-      <p>
-        No problem! Can you let us know why you declined working with this student so we can do a
-        better job next time? Thank you!
-      </p>
+      <p>Please select at least one reason or enter a note below.</p>
       <label className="check">
         <input
           type="checkbox"
@@ -91,10 +106,12 @@ function RejectFormFields({ reason, handleReasonChange }) {
       </label>
       {reason.no_bandwidth && (
         <label className="field">
-          When will you have more bandwidth to mentor?
+          When will you have more bandwidth to mentor? (Choose a future date)
           <input
             type="date"
             name="unavailable_until"
+            required
+            min={minimumAvailabilityDate}
             value={reason.unavailable_until || ""}
             onChange={handleReasonChange}
           />

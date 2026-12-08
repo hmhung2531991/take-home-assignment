@@ -63,6 +63,7 @@ def get_proposal_active(request, student_proposal_uuid):
                 (student_proposal.accepted and "match_rating" in student_proposal.response)
                 or (student_proposal.rejected and "reason" in student_proposal.response)
             ),
+            "minimum_availability_date": StudentProposalService.minimum_availability_date().isoformat(),
         }
     )
 

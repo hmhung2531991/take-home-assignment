@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from matching.models import Mentor, MentorRequest, StudentProposal
@@ -68,9 +71,10 @@ class ReviewStudentPatchTestCase(TestCase):
         self.assertNotIn("match_rating", self.proposal.response)
 
     def test_rejects_second_reason(self):
+        tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
         self.client.patch(
             f"/api/review-student/{self.proposal.uuid}/",
-            {"reason": {"no_bandwidth": True}},
+            {"reason": {"no_bandwidth": True, "unavailable_until": tomorrow}},
             format="json",
         )
 

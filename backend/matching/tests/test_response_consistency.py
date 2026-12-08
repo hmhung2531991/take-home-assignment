@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from matching.models import Mentor, MentorRequest, StudentProposal
@@ -88,6 +91,9 @@ class ResponseConsistencyTestCase(TestCase):
 
         self.assertEqual(response.data["response_value"], StudentProposal.ACCEPT)
         self.assertFalse(response.data["feedback_recorded"])
+        self.assertEqual(
+            response.data["minimum_availability_date"], (timezone.localdate() + timedelta(days=1)).isoformat()
+        )
 
     def test_proposal_active_reports_zero_rating_as_recorded(self):
         StudentProposalService.update_response(self.proposal, StudentProposal.ACCEPT)
@@ -106,3 +112,67 @@ class ResponseConsistencyTestCase(TestCase):
         response = self.client.get(f"/api/proposal-active/{self.proposal.uuid}/")
 
         self.assertTrue(response.data["feedback_recorded"])
+
+    def test_decline_feedback_requires_a_selected_reason_or_nonblank_note(self):
+        StudentProposalService.update_response(self.proposal, StudentProposal.REJECT)
+        invalid_reasons = (None, {}, {"no_good_fit": False}, {"other": "  \t\n"})
+
+        for reason in invalid_reasons:
+            with self.subTest(reason=reason):
+                response = self.client.patch(self.url, {"reason": reason}, format="json")
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.data["error"], "Select a decline reason or enter a note")
+                self.proposal.refresh_from_db()
+                self.assertNotIn("reason", self.proposal.response)
+
+    def test_decline_feedback_accepts_a_note_without_a_selected_reason(self):
+        StudentProposalService.update_response(self.proposal, StudentProposal.REJECT)
+        reason = {"other": "I can only mentor in a different program."}
+
+        response = self.client.patch(self.url, {"reason": reason}, format="json")
+
+        self.assertEqual(response.status_code, 200)
+        self.proposal.refresh_from_db()
+        self.assertEqual(self.proposal.response["reason"], reason)
+
+    def test_decline_for_lack_of_bandwidth_requires_an_availability_date(self):
+        StudentProposalService.update_response(self.proposal, StudentProposal.REJECT)
+
+        for extra in ({}, {"unavailable_until": ""}, {"unavailable_until": "2030-02-30"}):
+            with self.subTest(extra=extra):
+                response = self.client.patch(
+                    self.url, {"reason": {"no_bandwidth": True, **extra}}, format="json"
+                )
+
+                self.assertEqual(response.status_code, 400)
+                self.proposal.refresh_from_db()
+                self.assertNotIn("reason", self.proposal.response)
+
+    def test_records_decline_for_lack_of_bandwidth_with_an_availability_date(self):
+        StudentProposalService.update_response(self.proposal, StudentProposal.REJECT)
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        reason = {"no_bandwidth": True, "unavailable_until": tomorrow.isoformat()}
+
+        response = self.client.patch(self.url, {"reason": reason}, format="json")
+
+        self.assertEqual(response.status_code, 200)
+        self.proposal.refresh_from_db()
+        self.assertEqual(self.proposal.response["reason"], reason)
+
+    def test_decline_for_lack_of_bandwidth_rejects_today_and_past_dates(self):
+        StudentProposalService.update_response(self.proposal, StudentProposal.REJECT)
+        today = timezone.localdate()
+
+        for availability_date in (today, today - timedelta(days=1)):
+            with self.subTest(availability_date=availability_date):
+                response = self.client.patch(
+                    self.url,
+                    {"reason": {"no_bandwidth": True, "unavailable_until": availability_date.isoformat()}},
+                    format="json",
+                )
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.data["error"], "Availability date must be after today")
+                self.proposal.refresh_from_db()
+                self.assertNotIn("reason", self.proposal.response)

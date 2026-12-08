@@ -170,6 +170,11 @@ code {
   width: fit-content;
 }
 
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .button.secondary {
   background: transparent;
   color: var(--ink);
