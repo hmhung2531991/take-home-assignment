@@ -58,14 +58,14 @@ class ReviewStudentPatchTestCase(TestCase):
     def test_records_decline_reason(self):
         response = self.client.patch(
             f"/api/review-student/{self.proposal.uuid}/",
-            {"reason": {"no_good_fit": True}, "match_rating": 3},
+            {"reason": {"no_good_fit": True}},
             format="json",
         )
 
         self.assertEqual(response.status_code, 200)
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.response["reason"], {"no_good_fit": True})
-        self.assertEqual(self.proposal.response["match_rating"], 3)
+        self.assertNotIn("match_rating", self.proposal.response)
 
     def test_rejects_second_reason(self):
         self.client.patch(

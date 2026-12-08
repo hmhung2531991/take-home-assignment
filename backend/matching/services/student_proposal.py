@@ -1,8 +1,13 @@
 from typing import Literal
 
+from django.db import transaction
 from django.utils import timezone
 
 from matching.models import Mentor, MentorRequest, StudentProposal
+
+
+class ProposalResponseError(Exception):
+    """Raised when a write would leave the proposal response in an inconsistent state."""
 
 
 class StudentProposalService:
@@ -15,24 +20,60 @@ class StudentProposalService:
         return StudentProposal.objects.filter(uuid=proposal_uuid).first()
 
     @staticmethod
+    def _lock(student_proposal: StudentProposal) -> StudentProposal:
+        return StudentProposal.objects.select_for_update().get(pk=student_proposal.pk)
+
+    @staticmethod
     def update_response(
         student_proposal: StudentProposal,
         response: Literal[StudentProposal.ACCEPT] | Literal[StudentProposal.REJECT],
     ) -> None:
-        proposal_response = {
-            "recorded_at": timezone.now().isoformat(),
-            "value": response,
-        }
+        with transaction.atomic():
+            locked = StudentProposalService._lock(student_proposal)
+            if locked.answered():
+                raise ProposalResponseError("Response already recorded")
 
-        student_proposal.response = proposal_response
-        student_proposal.save(update_fields=["response", "updated_at"])
+            locked.response = {
+                "recorded_at": timezone.now().isoformat(),
+                "value": response,
+            }
+            locked.save(update_fields=["response", "updated_at"])
+
+        student_proposal.response = locked.response
 
     @staticmethod
     def update_reason_and_rating(student_proposal: StudentProposal, reason, rating) -> None:
-        if rating is not None:
-            student_proposal.response["match_rating"] = rating
+        """Record the follow-up for the decision that is actually stored.
 
-        if reason:
-            student_proposal.response["reason"] = reason
+        Decline reasons belong only to rejected proposals and the match rating only to
+        accepted ones. The decision is read from the locked row, never from the client.
+        """
+        with transaction.atomic():
+            locked = StudentProposalService._lock(student_proposal)
 
-        student_proposal.save(update_fields=["response", "updated_at"])
+            if not locked.answered():
+                raise ProposalResponseError("No response recorded yet")
+
+            if locked.accepted:
+                if reason:
+                    raise ProposalResponseError("Decline reason not allowed for an accepted proposal")
+                if rating is not None:
+                    if "match_rating" in locked.response:
+                        raise ProposalResponseError("Match rating already recorded")
+                    if type(rating) is not int or not 0 <= rating <= 10:
+                        raise ProposalResponseError("Match rating must be an integer between 0 and 10")
+                    locked.response["match_rating"] = rating
+
+            elif locked.rejected:
+                if rating is not None:
+                    raise ProposalResponseError("Match rating not allowed for a rejected proposal")
+                if "reason" in locked.response:
+                    raise ProposalResponseError("Reason already recorded")
+                if reason:
+                    if not isinstance(reason, dict):
+                        raise ProposalResponseError("Reason must be an object")
+                    locked.response["reason"] = reason
+
+            locked.save(update_fields=["response", "updated_at"])
+
+        student_proposal.response = locked.response
