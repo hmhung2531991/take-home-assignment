@@ -119,10 +119,16 @@ describe("app and demo pages", () => {
     expect(JSON.parse(container.querySelector("pre").textContent)).toEqual({ value: "accept" });
   });
 
-  test("the proposal list reports a failed load", async () => {
-    mockRequests([500, {}]);
+  test("the proposal list clears a load error after a successful refresh", async () => {
+    const proposal = { uuid: "proposal-id", mentor_name: "Alex", student_name: "Jamie", response: {} };
+    mockRequests([500, {}], [200, [proposal]]);
     const { container } = await showPage("/proposals");
     expect(container.querySelector(".alert-danger").textContent).toContain("Could not load proposals");
+
+    await click(container.querySelector("button"));
+
+    expect(container.querySelector("tbody").textContent).toContain("Jamie");
+    expect(container.querySelector(".alert-danger")).toBeNull();
   });
 });
 

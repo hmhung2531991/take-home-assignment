@@ -8,7 +8,10 @@ export function ProposalList() {
 
   const reload = () => {
     listProposals()
-      .then(({ data }) => setProposals(data))
+      .then(({ data }) => {
+        setProposals(data);
+        setError("");
+      })
       .catch(() => setError("Could not load proposals. Is the API running?"));
   };
 
