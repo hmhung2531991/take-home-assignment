@@ -80,6 +80,7 @@ class ResponseConsistencyTestCase(TestCase):
         response = self.client.patch(self.url, {"reason": {}, "match_rating": 9}, format="json")
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {"message": "Feedback recorded", "success": True})
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.response["match_rating"], 9)
         self.assertNotIn("reason", self.proposal.response)

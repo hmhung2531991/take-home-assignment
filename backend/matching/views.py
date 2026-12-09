@@ -41,7 +41,7 @@ def review_student(request, current):
         reason = payload.get("reason")
         match_rating = payload.get("match_rating")
         StudentProposalService.update_reason_and_rating(student_proposal, reason, match_rating)
-        return Response({"message": "Reason recorded", "success": True})
+        return Response({"message": "Feedback recorded", "success": True})
     except ProposalResponseConflict as error:
         return Response({"error": str(error)}, status=status.HTTP_409_CONFLICT)
     except ProposalResponseError as error:

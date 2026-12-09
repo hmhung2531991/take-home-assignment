@@ -104,6 +104,7 @@ class ReviewStudentPatchTestCase(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, {"message": "Feedback recorded", "success": True})
         self.proposal.refresh_from_db()
         self.assertEqual(self.proposal.response["reason"], {"no_good_fit": True})
         self.assertNotIn("match_rating", self.proposal.response)
