@@ -67,9 +67,13 @@ class ReviewStudentPostTestCase(TestCase):
         self.assertEqual(self.proposal.response, {})
 
     def test_unknown_proposal_cannot_be_reviewed(self):
-        response = self.client.post(f"/api/review-student/{uuid4()}/", {"response": "accept"}, format="json")
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data["error"], "Student proposal not found")
+        url = f"/api/review-student/{uuid4()}/"
+        cases = ((self.client.post, {"response": "accept"}), (self.client.patch, {"match_rating": 8}))
+        for send, payload in cases:
+            with self.subTest(method=send.__name__):
+                response = send(url, payload, format="json")
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.data["error"], "Student proposal not found")
 
     def test_review_rejects_get_requests(self):
         response = self.client.get(f"/api/review-student/{self.proposal.uuid}/")
@@ -145,6 +149,7 @@ class ProposalActiveTestCase(TestCase):
     def test_unknown_proposal_is_not_found(self):
         response = self.client.get(f"/api/proposal-active/{uuid4()}/")
         self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data["error"], "Student proposal not found")
 
     def test_matched_student_is_closed_for_proposals(self):
         self.mentor_request.status = MentorRequest.MATCHED

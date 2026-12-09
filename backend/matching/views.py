@@ -19,7 +19,7 @@ def review_student(request, current):
     student_proposal: StudentProposal | None = StudentProposalService.get_by_uuid(current)
 
     if not student_proposal:
-        return Response({"error": "Student proposal not found"}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"error": "Student proposal not found"}, status=status.HTTP_404_NOT_FOUND)
 
     payload = request.data
     if not isinstance(payload, Mapping):
